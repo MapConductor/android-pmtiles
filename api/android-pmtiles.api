@@ -13,6 +13,21 @@ public final class com.mapconductor.pmtiles.Directory$Entry {
   public final int getLength();
   public final int getRunLength();
 }
+public final class com.mapconductor.pmtiles.DirectoryEntry {
+  public com.mapconductor.pmtiles.DirectoryEntry(long, long, int, int);
+  public final long getTileId();
+  public final long getOffset();
+  public final int getLength();
+  public final int getRunLength();
+  public final long component1();
+  public final long component2();
+  public final int component3();
+  public final int component4();
+  public final com.mapconductor.pmtiles.DirectoryEntry copy(long, long, int, int);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
 public final class com.mapconductor.pmtiles.FileSource implements com.mapconductor.pmtiles.PMTilesByteSource {
   public com.mapconductor.pmtiles.FileSource(java.io.File);
   public java.lang.String getKey();
@@ -96,6 +111,22 @@ public final class com.mapconductor.pmtiles.PMTilesCompression extends java.lang
 }
 public final class com.mapconductor.pmtiles.PMTilesCompression$Companion {
   public final com.mapconductor.pmtiles.PMTilesCompression of(int);
+}
+public final class com.mapconductor.pmtiles.PMTilesExtract {
+  public static final com.mapconductor.pmtiles.PMTilesExtract INSTANCE;
+  public static final int MAX_TILES;
+  public final java.lang.Object extract(java.lang.String, com.mapconductor.pmtiles.PMTilesWriter$Bounds, int, int, java.io.File, java.util.Map<java.lang.String, java.lang.String>, int, kotlin.jvm.functions.Function1<? super com.mapconductor.pmtiles.PMTilesExtract$Progress, kotlin.Unit>, kotlin.coroutines.Continuation<? super com.mapconductor.pmtiles.PMTilesHeader>);
+  public final java.lang.Object extract(com.mapconductor.pmtiles.PMTilesArchive, com.mapconductor.pmtiles.PMTilesWriter$Bounds, int, int, java.io.File, int, kotlin.jvm.functions.Function1<? super com.mapconductor.pmtiles.PMTilesExtract$Progress, kotlin.Unit>, kotlin.coroutines.Continuation<? super com.mapconductor.pmtiles.PMTilesHeader>);
+}
+public final class com.mapconductor.pmtiles.PMTilesExtract$Progress {
+  public final int getDone();
+  public final int getTotal();
+  public final int component1();
+  public final int component2();
+  public final com.mapconductor.pmtiles.PMTilesExtract$Progress copy(int, int);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
 }
 public final class com.mapconductor.pmtiles.PMTilesHeader {
   public static final com.mapconductor.pmtiles.PMTilesHeader$Companion Companion;
@@ -182,6 +213,38 @@ public final class com.mapconductor.pmtiles.PMTilesTileType extends java.lang.En
 }
 public final class com.mapconductor.pmtiles.PMTilesTileType$Companion {
   public final com.mapconductor.pmtiles.PMTilesTileType of(int);
+}
+public final class com.mapconductor.pmtiles.PMTilesWriter {
+  public static final com.mapconductor.pmtiles.PMTilesWriter$Companion Companion;
+  public com.mapconductor.pmtiles.PMTilesWriter(java.io.File, com.mapconductor.pmtiles.PMTilesTileType, com.mapconductor.pmtiles.PMTilesCompression);
+  public final void addTile(int, int, int, byte[]);
+  public final int getTileCount();
+  public final com.mapconductor.pmtiles.PMTilesHeader finish(int, int, com.mapconductor.pmtiles.PMTilesWriter$Bounds, java.lang.String);
+  public final void abort();
+}
+public final class com.mapconductor.pmtiles.PMTilesWriter$Bounds {
+  public final double getWest();
+  public final double getSouth();
+  public final double getEast();
+  public final double getNorth();
+  public final double component1();
+  public final double component2();
+  public final double component3();
+  public final double component4();
+  public final com.mapconductor.pmtiles.PMTilesWriter$Bounds copy(double, double, double, double);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+public final class com.mapconductor.pmtiles.PMTilesWriter$Companion {
+}
+final class com.mapconductor.pmtiles.PMTilesWriter$Entry {
+  public final long getTileId();
+  public final long getOffset();
+  public final int getLength();
+}
+public final class com.mapconductor.pmtiles.PMTilesWriterKt {
+  public static final byte[] toBytes(com.mapconductor.pmtiles.PMTilesHeader);
 }
 final class com.mapconductor.pmtiles.VarintReader {
   public com.mapconductor.pmtiles.VarintReader(byte[]);
