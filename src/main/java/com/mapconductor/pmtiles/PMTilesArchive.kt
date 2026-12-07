@@ -6,11 +6,15 @@ import java.io.IOException
 import java.util.zip.GZIPInputStream
 
 /**
- * A PMTiles v3 archive, read a range at a time.
+ * A PMTiles archive, spec version 3 or 2, read a range at a time.
  *
  * [open] reads the header and the root directory; after that a tile costs
  * one read, or two the first time its leaf directory is needed. Directories
  * are kept, so a session of panning settles into one read per tile.
+ *
+ * Version 2 (deprecated, see [PMTilesV2]) is read the same way: its root
+ * directory sits in the first 512,000 bytes, and its zooms, bounds, tile type
+ * and compression come from the metadata JSON into the same [header].
  *
  * Tiles come back decompressed: a vector tile is plain MVT, an image is the
  * image. Safe to use from several threads.
@@ -26,12 +30,17 @@ class PMTilesArchive private constructor(
 
     private class State(
         val header: PMTilesHeader,
-        val root: Directory,
+        /** A v3 root directory, or null for v2. */
+        val root: Directory?,
+        /** A v2 root directory and metadata, or null for v3. */
+        val v2Root: V2Directory? = null,
+        val v2Metadata: String? = null,
     )
 
+    /** Leaf directories by offset: [Directory] for v3, [V2Directory] for v2. */
     private val leaves =
-        object : LinkedHashMap<Long, Directory>(LEAF_CACHE_ENTRIES, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Directory>?): Boolean =
+        object : LinkedHashMap<Long, Any>(LEAF_CACHE_ENTRIES, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Any>?): Boolean =
                 size > LEAF_CACHE_ENTRIES
         }
 
@@ -39,6 +48,7 @@ class PMTilesArchive private constructor(
         // The spec keeps the header and the root directory in the first
         // 16 KiB, so one read brings both.
         val start = source.read(0, INITIAL_READ_BYTES)
+        if (PMTilesV2.recognises(start)) return loadV2(start)
         val header = PMTilesHeader.parse(start)
         if (header.internalCompression != PMTilesCompression.NONE &&
             header.internalCompression != PMTilesCompression.GZIP
@@ -55,9 +65,21 @@ class PMTilesArchive private constructor(
         return State(header, Directory.parse(decompress(rootBytes, header.internalCompression)))
     }
 
+    /** v2: the root directory follows the metadata, both near the start. */
+    private fun loadV2(start: ByteArray): State {
+        if (PMTilesV2.version(start) == 1) {
+            throw IOException("PMTiles version 1 is not supported; only versions 2 and 3 are")
+        }
+        val needed = PMTilesV2.prefixLength(start)
+        val prefix = if (needed <= start.size) start else source.read(0, needed)
+        val opened = PMTilesV2.open(prefix)
+        return State(opened.header, root = null, v2Root = opened.root, v2Metadata = opened.metadata)
+    }
+
     /** The JSON metadata the archive carries: layers, attribution, and so on. */
     fun metadata(): String =
         retryingOnChange {
+            state.v2Metadata?.let { return@retryingOnChange it.ifEmpty { "{}" } }
             val header = state.header
             if (header.metadataLength == 0L) return@retryingOnChange "{}"
             val bytes = source.read(header.metadataOffset, header.metadataLength.toInt())
@@ -81,16 +103,32 @@ class PMTilesArchive private constructor(
         if (x < 0 || y < 0 || x >= n || y >= n) return null
         val current = state.header
         if (z < current.minZoom || z > current.maxZoom) return null
-        val raw = getRawTile(zxyToTileId(z, x, y)) ?: return null
+        val raw = getRawTile(z, x, y) ?: return null
         return decompress(raw, state.header.tileCompression)
     }
 
+    /** The tile at [z]/[x]/[y] as stored, still compressed; null when there is none. */
+    fun getRawTile(
+        z: Int,
+        x: Int,
+        y: Int,
+    ): ByteArray? =
+        if (state.v2Root != null) {
+            getRawTileV2(z, x, y)
+        } else {
+            getRawTile(zxyToTileId(z, x, y))
+        }
+
     /** The tile with Hilbert id [tileId] as stored, still compressed. */
-    fun getRawTile(tileId: Long): ByteArray? =
-        retryingOnChange {
+    fun getRawTile(tileId: Long): ByteArray? {
+        if (state.v2Root != null) {
+            val (z, x, y) = tileIdToZxy(tileId)
+            return getRawTileV2(z, x, y)
+        }
+        return retryingOnChange {
             val current = state
             val header = current.header
-            var directory = current.root
+            var directory = current.root ?: return@retryingOnChange getRawTile(tileId)
             repeat(MAX_DIRECTORY_DEPTH) {
                 val entry = directory.find(tileId) ?: return@retryingOnChange null
                 if (entry.runLength > 0) {
@@ -100,13 +138,39 @@ class PMTilesArchive private constructor(
             }
             throw IOException("PMTiles directories nest deeper than $MAX_DIRECTORY_DEPTH levels")
         }
+    }
+
+    private fun getRawTileV2(
+        z: Int,
+        x: Int,
+        y: Int,
+    ): ByteArray? =
+        retryingOnChange {
+            var directory = state.v2Root ?: return@retryingOnChange getRawTile(z, x, y)
+            repeat(MAX_DIRECTORY_DEPTH) {
+                val found = directory.find(z, x, y) ?: return@retryingOnChange null
+                if (!found.isLeaf) return@retryingOnChange source.read(found.offset, found.length)
+                directory = leafV2(found.offset, found.length)
+            }
+            throw IOException("PMTiles directories nest deeper than $MAX_DIRECTORY_DEPTH levels")
+        }
+
+    private fun leafV2(
+        offset: Long,
+        length: Int,
+    ): V2Directory {
+        synchronized(leaves) { leaves[offset] as? V2Directory }?.let { return it }
+        val parsed = V2Directory.parse(source.read(offset, length))
+        synchronized(leaves) { leaves[offset] = parsed }
+        return parsed
+    }
 
     private fun leaf(
         header: PMTilesHeader,
         offset: Long,
         length: Int,
     ): Directory {
-        synchronized(leaves) { leaves[offset] }?.let { return it }
+        synchronized(leaves) { leaves[offset] as? Directory }?.let { return it }
         // Read outside the lock: two threads may fetch the same leaf once
         // each, which is cheaper than every tile waiting behind one fetch.
         val parsed = Directory.parse(decompress(source.read(offset, length), header.internalCompression))
@@ -191,6 +255,43 @@ class PMTilesArchive private constructor(
                 s /= 2
             }
             return acc + d
+        }
+
+        /** The [z]/[x]/[y] of Hilbert id [tileId]: the inverse of [zxyToTileId]. */
+        @JvmStatic
+        fun tileIdToZxy(tileId: Long): Triple<Int, Int, Int> {
+            require(tileId >= 0) { "tile id $tileId is negative" }
+            var acc = 0L
+            for (z in 0..MAX_ZOOM) {
+                val count = 1L shl (2 * z)
+                if (tileId < acc + count) {
+                    var d = tileId - acc
+                    var tx = 0L
+                    var ty = 0L
+                    var s = 1L
+                    val n = 1L shl z
+                    while (s < n) {
+                        val rx = 1L and (d / 2)
+                        val ry = 1L and (d xor rx)
+                        if (ry == 0L) {
+                            if (rx == 1L) {
+                                tx = s - 1 - tx
+                                ty = s - 1 - ty
+                            }
+                            val t = tx
+                            tx = ty
+                            ty = t
+                        }
+                        tx += s * rx
+                        ty += s * ry
+                        d /= 4
+                        s *= 2
+                    }
+                    return Triple(z, tx.toInt(), ty.toInt())
+                }
+                acc += count
+            }
+            throw IllegalArgumentException("tile id $tileId is beyond zoom $MAX_ZOOM")
         }
 
         internal fun decompress(
