@@ -41,10 +41,13 @@ enum class PMTilesCompression(
 }
 
 /**
- * The fixed 127-byte header at the start of a PMTiles v3 archive.
+ * What an archive says about itself: zooms, bounds, tile type, compression.
  *
- * Offsets are absolute positions in the archive. The bounds and centre are in
- * degrees; the zooms are tile zooms.
+ * For a v3 archive this is the fixed 127-byte header at its start; offsets are
+ * absolute positions in the archive. A v2 archive has no such header -- the
+ * same facts come from its metadata JSON, and the v3-only offsets and counts
+ * are 0. [specVersion] says which. The bounds and centre are in degrees; the
+ * zooms are tile zooms.
  */
 data class PMTilesHeader(
     val rootDirectoryOffset: Long,
@@ -71,6 +74,8 @@ data class PMTilesHeader(
     val centerZoom: Int,
     val centerLongitude: Double,
     val centerLatitude: Double,
+    /** The PMTiles spec version of the archive: 2 or 3. */
+    val specVersion: Int = 3,
 ) {
     companion object {
         /** Bytes the header takes. */
@@ -79,7 +84,8 @@ data class PMTilesHeader(
         /**
          * Reads a header from the first [LENGTH] bytes of an archive.
          *
-         * @throws IOException if the bytes are not a PMTiles v3 header
+         * @throws IOException if the bytes are not a PMTiles v3 header (v2 archives
+         *   have none; [PMTilesArchive] reads them from their metadata)
          */
         @JvmStatic
         fun parse(bytes: ByteArray): PMTilesHeader {
@@ -87,7 +93,7 @@ data class PMTilesHeader(
             val magic = String(bytes, 0, 7, Charsets.US_ASCII)
             if (magic != "PMTiles") throw IOException("not a PMTiles archive")
             val version = bytes[7].toInt() and 0xff
-            if (version != 3) throw IOException("PMTiles version $version is not supported; only version 3 is")
+            if (version != 3) throw IOException("PMTiles version $version is not supported; only versions 2 and 3 are")
             val buffer = ByteBuffer.wrap(bytes, 0, LENGTH).order(ByteOrder.LITTLE_ENDIAN)
             buffer.position(8)
             val longs = LongArray(11) { buffer.long }
