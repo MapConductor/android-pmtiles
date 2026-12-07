@@ -118,7 +118,7 @@ object PMTilesExtract {
                                 gate.withPermit {
                                     ensureActive()
                                     archive
-                                        .getRawTile(PMTilesArchive.zxyToTileId(z, x, y))
+                                        .getRawTile(z, x, y)
                                         ?.let { writer.addTile(z, x, y, it) }
                                     onProgress(Progress(done.incrementAndGet(), tiles.size))
                                 }

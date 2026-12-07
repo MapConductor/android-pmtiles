@@ -1,8 +1,10 @@
 # MapConductor PMTiles
 
-`android-pmtiles` reads [PMTiles](https://github.com/protomaps/PMTiles) v3 archives for MapConductor
+`android-pmtiles` reads [PMTiles](https://github.com/protomaps/PMTiles) archives for MapConductor
 map views. An archive is read a range at a time -- over HTTP `Range` requests or from a file on the
-device -- so a remote archive can be any size and is never downloaded whole.
+device -- so a remote archive can be any size and is never downloaded whole. Spec versions 3 and 2
+are read (v2 is deprecated upstream but still found); version 1 is refused. Offline extracts are
+written as v3.
 
 - **Raster archives** (PNG, JPEG, WebP) are shown with `PMTilesRasterLayer` on every map: the tiles
   are handed to the map through MapConductor's local tile server, as they are stored.
