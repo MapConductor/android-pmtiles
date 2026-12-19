@@ -204,7 +204,7 @@ public final class com.mapconductor.pmtiles.PMTilesHeader$Companion {
   public final com.mapconductor.pmtiles.PMTilesHeader parse(byte[]);
 }
 public final class com.mapconductor.pmtiles.PMTilesRasterLayerKt {
-  public static final void PMTilesRasterLayer(com.mapconductor.compose.MapViewScope, java.lang.String, java.util.Map<java.lang.String, java.lang.String>, java.lang.Integer, float, boolean, int, java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.Throwable, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void PMTilesRasterLayer(com.mapconductor.core.map.MapViewScope, java.lang.String, java.util.Map<java.lang.String, java.lang.String>, java.lang.Integer, float, boolean, int, java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.Throwable, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
 }
 public final class com.mapconductor.pmtiles.PMTilesTileProvider implements com.mapconductor.core.tileserver.TileProviderInterface {
   public com.mapconductor.pmtiles.PMTilesTileProvider(com.mapconductor.pmtiles.PMTilesArchive);
